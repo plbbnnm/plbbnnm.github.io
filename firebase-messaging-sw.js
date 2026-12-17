@@ -1,5 +1,5 @@
-importScripts('https://www.gstatic.com/firebasejs/12.11.0/firebase-app-compat.js');
-importScripts('https://www.gstatic.com/firebasejs/12.11.0/firebase-messaging-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js');
 
 firebase.initializeApp({
   apiKey: "AIzaSyD3MQWSjZ6ie78R4C50led6lszWik7fUCo",
@@ -15,14 +15,14 @@ const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
   console.log('[SW] Фоновое сообщение:', payload);
+  if (!payload.notification && payload.data) {
+    self.registration.showNotification(payload.data.title || 'Уведомление', {
+      body: payload.data.body || ''
+    });
+  }
+});
 
-  const title =
-    payload.notification?.title || payload.data?.title || 'Новое уведомление';
-  const options = {
-    body: payload.notification?.body || payload.data?.body || '',
-    icon: '/icon-192x192.png',
-    data: { url: payload.data?.url || '/' }
-  };
-
-  self.registration.showNotification(title, options);
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(clients.openWindow('./firebase.html'));
 });
