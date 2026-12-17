@@ -23,6 +23,7 @@
   <div class="auth-block">
     <button id="login-btn" onclick="signInWithGitHub()">Войти через GitHub</button>
     <button id="logout-btn" onclick="logOut()" style="display: none;">Выйти</button>
+    <button id="notify-btn" onclick="enablePush()">Включить уведомления</button>
     <div id="greeting"></div>
   </div>
 
@@ -48,6 +49,7 @@
   <script src="https://www.gstatic.com/firebasejs/12.11.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/12.11.0/firebase-database-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/12.11.0/firebase-analytics-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/12.11.0/firebase-messaging-compat.js"></script>
 
   <!-- 2. ЛОГИКА ПРИЛОЖЕНИЯ -->
   <script>
@@ -68,6 +70,79 @@
     const database = firebase.database();
     const auth = firebase.auth();
     const studentsRef = database.ref('students');
+
+    // ==========================================
+// PUSH-УВЕДОМЛЕНИЯ (FCM)
+// ==========================================
+
+// Вставьте сюда ваш VAPID-ключ:
+// Firebase Console → Project settings → Cloud Messaging → Web Push certificates
+const VAPID_KEY = "BC3hjQZrIWxUjYhxO8k0rPmXezNbD8li_vrOdvSeab5oAlbahvQUIB9zeLcoYGDzV8FPe8RmQjIU96Zx-JaiWw4";
+
+let messaging = null;
+try {
+  messaging = firebase.messaging();
+} catch (e) {
+  console.warn("Messaging не поддерживается в этом браузере:", e);
+}
+
+// Регистрируем service worker при загрузке
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/firebase-messaging-sw.js')
+    .then(reg => console.log('SW зарегистрирован:', reg.scope))
+    .catch(err => console.error('Ошибка регистрации SW:', err));
+}
+
+// Запрос разрешения и получение токена
+async function enablePush() {
+  if (!messaging) {
+    alert("Push-уведомления не поддерживаются в этом браузере");
+    return;
+  }
+
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      alert("Вы отклонили уведомления");
+      return;
+    }
+
+    const registration = await navigator.serviceWorker.ready;
+
+    const token = await messaging.getToken({
+      vapidKey: VAPID_KEY,
+      serviceWorkerRegistration: registration
+    });
+
+    console.log("🔑 FCM TOKEN:", token);
+    alert("Токен получен! Он в консоли (F12).\n\n" + token);
+
+    // Сохраняем токен в Realtime Database (чтобы потом отправлять программно)
+    const user = auth.currentUser;
+    const userKey = user ? user.uid : 'anonymous_' + Date.now();
+
+    await database.ref('fcm_tokens/' + userKey).set({
+      token: token,
+      updatedAt: Date.now()
+    });
+
+    console.log("Токен сохранён в БД по пути fcm_tokens/" + userKey);
+
+  } catch (err) {
+    console.error("Ошибка получения токена:", err);
+    alert("Ошибка: " + err.message);
+  }
+}
+
+// Уведомления, когда вкладка открыта (foreground)
+if (messaging) {
+  messaging.onMessage((payload) => {
+    console.log("📩 Пришло уведомление (foreground):", payload);
+    const title = payload.notification?.title || 'Уведомление';
+    const body = payload.notification?.body || '';
+    new Notification(title, { body });
+  });
+}
 
     // ==========================================
     // БАЗА ДАННЫХ (Добавление и отображение)
