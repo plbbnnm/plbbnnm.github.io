@@ -46,5 +46,6 @@ jobs:
           git config --local user.email "github-actions[bot]@https://github.com"
           git config --local user.name "github-actions[bot]"
           git add build/web -f
+          git add app-release.apk -f
           git commit -m "Build APK, Web and platform files [skip ci]" || exit 0
           git push
